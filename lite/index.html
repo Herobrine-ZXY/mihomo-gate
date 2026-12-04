@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mihomo-gate</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#fff; --line:#e6e9ef; --text:#1f2733;
+    --sub:#7b8794; --ok:#22a06b; --off:#c9463d; --accent:#3f6fd8;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:28px 16px 40px; background:var(--bg); color:var(--text);
+    font:14px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;
+    display:flex; justify-content:center;
+  }
+  .wrap{width:100%; max-width:460px}
+  header{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px}
+  h1{font-size:17px; font-weight:600; margin:0; letter-spacing:.5px}
+  .pill{
+    display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600;
+    padding:5px 11px; border-radius:999px; background:#eef1f6; color:var(--sub);
+  }
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .pill.on{background:#e6f6ee; color:var(--ok)}
+  .pill.off{background:#fdecea; color:var(--off)}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:16px; margin-bottom:12px;
+  }
+  .label{font-size:12px; color:var(--sub); margin-bottom:7px; letter-spacing:.3px}
+  .now{font-size:15px; font-weight:600; word-break:break-all}
+  select{
+    width:100%; padding:10px 12px; font-size:13.5px; font-family:inherit;
+    color:var(--text); background:#fbfcfe; border:1px solid var(--line);
+    border-radius:9px; outline:none; appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2 4l4 4 4-4' fill='none' stroke='%237b8794' stroke-width='1.6' stroke-linecap='round'/></svg>");
+    background-repeat:no-repeat; background-position:right 12px center; padding-right:32px;
+  }
+  select:focus{border-color:var(--accent)}
+  select:disabled{color:#b6bfca; background:#f3f5f8}
+  .hint{font-size:11.5px; color:var(--sub); margin-top:8px}
+  footer{display:flex; align-items:center; justify-content:space-between; margin-top:16px}
+  .traffic{font-size:12px; color:var(--sub)}
+  .traffic b{color:var(--text); font-weight:600}
+  .btns{display:flex; gap:8px}
+  button{
+    font-family:inherit; font-size:13px; padding:9px 18px; border-radius:9px;
+    border:1px solid var(--line); background:#fff; color:var(--text); cursor:pointer;
+  }
+  button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  #msg{font-size:11.5px; color:var(--sub); margin-top:10px; text-align:right; min-height:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>mihomo-gate</h1>
+    <span class="pill" id="pill"><span class="dot"></span><span id="pillText">检测中</span></span>
+  </header>
+
+  <div class="card">
+    <div class="label">当前出口</div>
+    <div class="now" id="now">—</div>
+  </div>
+
+  <div class="card">
+    <div class="label">节点策略</div>
+    <select id="selMain" disabled></select>
+    <div class="hint">「自动优选」= 定时测速永远用最快的；选具体节点 = 钉死不动</div>
+  </div>
+
+  <footer>
+    <div class="traffic">↑ <b id="up">0</b> &nbsp; ↓ <b id="down">0</b></div>
+    <div class="btns">
+      <button id="btnStart">启动</button>
+      <button id="btnStop">停止</button>
+    </div>
+  </footer>
+  <div id="msg"></div>
+</div>
+
+<script>
+const G_MAIN = "🚀节点选择";
+const AUTO = "♻️自动选择";
+let sig = "";
+
+const $ = id => document.getElementById(id);
+
+function fmt(n){
+  if(!n) return "0";
+  if(n >= 1073741824) return (n/1073741824).toFixed(2) + " GB";
+  if(n >= 1048576) return (n/1048576).toFixed(1) + " MB";
+  return (n/1024).toFixed(0) + " KB";
+}
+function delayText(d){ return d > 0 ? d + " ms" : "—"; }
+function setMsg(t){ $("msg").textContent = t || ""; }
+
+function buildSelect(sel, g){
+  const nodes = g.nodes || [];
+  const s = nodes.map(x => x.n + "#" + x.d).join("|");
+  if(sig === s) return;
+  sig = s;
+
+  const keep = sel.value;
+  sel.innerHTML = "";
+  const oa = document.createElement("option");
+  oa.value = AUTO;
+  oa.textContent = "自动优选";
+  sel.appendChild(oa);
+
+  nodes.forEach(x => {
+    const o = document.createElement("option");
+    o.value = x.n;
+    o.textContent = x.n + "   " + delayText(x.d);
+    sel.appendChild(o);
+  });
+  if(keep) sel.value = keep;
+}
+
+async function load(){
+  try{
+    const r = await fetch("/api/groups", {cache:"no-store"});
+    const d = await r.json();
+    const on = !!d.running;
+
+    $("pill").className = "pill " + (on ? "on" : "off");
+    $("pillText").textContent = on ? "运行中" : "已停止";
+    $("btnStart").disabled = on;
+    $("btnStop").disabled = !on;
+
+    if(!on){
+      $("now").textContent = "核心未运行";
+      $("selMain").disabled = true;
+      $("up").textContent = "0"; $("down").textContent = "0";
+      return;
+    }
+
+    $("up").textContent = fmt(d.up);
+    $("down").textContent = fmt(d.down);
+
+    const gm = (d.groups || {})[G_MAIN];
+    if(gm){
+      $("now").textContent = gm.now || "—";
+      const sel = $("selMain");
+      sel.disabled = false;
+      buildSelect(sel, gm);
+      if(document.activeElement !== sel) sel.value = gm.now;
+    }
+  }catch(e){
+    $("pill").className = "pill off";
+    $("pillText").textContent = "服务未响应";
+  }
+}
+
+async function pick(name){
+  setMsg("切换中…");
+  try{
+    const u = "/api/select?group=" + encodeURIComponent(G_MAIN) + "&name=" + encodeURIComponent(name);
+    const r = await fetch(u, {method:"POST"});
+    const d = await r.json();
+    setMsg(d.ok ? "已切换" : ("失败：" + (d.err || "")));
+  }catch(e){ setMsg("失败：" + e.message); }
+  load();
+}
+
+async function ctl(kind){
+  setMsg(kind === "start" ? "启动中…" : "停止中…");
+  try{
+    const r = await fetch("/api/" + kind, {method:"POST"});
+    const d = await r.json();
+    setMsg(d.ok ? (kind === "start" ? "已启动" : "已停止") : "操作失败");
+  }catch(e){ setMsg("失败：" + e.message); }
+  setTimeout(load, kind === "start" ? 4000 : 2000);
+}
+
+$("selMain").addEventListener("change", e => pick(e.target.value));
+$("btnStart").addEventListener("click", () => ctl("start"));
+$("btnStop").addEventListener("click", () => ctl("stop"));
+$("btnStart").disabled = true;
+$("btnStop").disabled = true;
+
+load();
+setInterval(load, 3000);
+</script>
+</body>
+</html>

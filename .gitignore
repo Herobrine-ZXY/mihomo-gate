@@ -1,0 +1,20 @@
+# ---- 个人配置：含订阅地址，绝对不能提交 ----
+config.yaml
+providers/
+cache.db
+cache.db.*
+
+# ---- 二进制与地理库：自行下载，不进仓库 ----
+core/*.exe
+core/*.dll
+*.dat
+*.mmdb
+
+# ---- 运行产物 ----
+*.log
+tray.log
+mihomo.log
+
+# ---- Python ----
+__pycache__/
+*.pyc

@@ -1,0 +1,132 @@
+# ============================================================
+#  mihomo-gate 示例配置
+#  用法：复制为 config.yaml，把 <YOUR_SUBSCRIBE_URL> 换成你自己的订阅地址
+# ============================================================
+
+mixed-port: 7890
+allow-lan: false
+bind-address: '127.0.0.1'
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+external-controller: 127.0.0.1:9090
+external-controller-cors:
+  allow-origins: ['*']
+  allow-private-network: true
+find-process-mode: 'off'
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+# ---------------- 订阅作为动态 provider ----------------
+# 节点列表不再写死在配置里，订阅一变这里自动跟着变，
+# 而下面的 TUN / DNS / 规则不会被覆盖。
+proxy-providers:
+  sub:
+    type: http
+    # ⚠️ 换成你自己的订阅地址
+    url: "<YOUR_SUBSCRIBE_URL>"
+    interval: 3600
+    path: ./providers/sub.yaml
+    header:
+      User-Agent: ['clash-verge/v2.0.3']
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+      lazy: true
+    override:
+      udp: true
+
+# ---------------- 代理组 ----------------
+proxy-groups:
+  # 手动档：选「♻️自动选择」= 自动，选具体节点 = 钉死
+  - name: 🚀节点选择
+    type: select
+    use: [sub]
+    proxies: [♻️自动选择]
+
+  # 自动档：定时测速，永远用最快的
+  - name: ♻️自动选择
+    type: url-test
+    use: [sub]
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    lazy: true
+
+  - name: 🐟漏网之鱼
+    type: select
+    use: [sub]
+    proxies: [🚀节点选择, DIRECT]
+
+# ---------------- TUN ----------------
+# 关键：只有 TUN 能覆盖「不读系统代理」的程序（Python / Node / 各类 CLI）
+tun:
+  enable: true
+  stack: gvisor          # system / gvisor / mixed，gvisor 兼容性最好
+  device: Mihomo
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: false    # ⚠️ 必须 false，见 README「已知坑」
+  dns-hijack:
+    - any:53
+    - tcp://any:53
+  mtu: 1500
+
+# ---------------- DNS ----------------
+# 关键：已经是 fake-ip 了，就不要用被墙的 DoH 当上游，
+# 否则 mihomo 解析不了代理服务器域名，会把自己锁死。
+dns:
+  enable: true
+  listen: 0.0.0.0:1053
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  use-hosts: true
+  respect-rules: false
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+    - 180.76.76.76
+  fake-ip-filter:
+    - '+.lan'
+    - '+.local'
+    - '*.msftconnecttest.com'
+    - '*.msftncsi.com'
+    - 'localhost.ptlogin2.qq.com'
+
+# ---------------- 规则 ----------------
+rules:
+  # --- 局域网 / 私有地址，绝不进隧道 ---
+  - DOMAIN-SUFFIX,local,DIRECT
+  - DOMAIN-SUFFIX,lan,DIRECT
+  - IP-CIDR,0.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,198.18.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
+
+  # --- 按需改成你自己的白名单 ---
+  # 这种写法只把指定域名送进隧道，其余照规则走
+  # - DOMAIN-SUFFIX,example.com,🚀节点选择
+
+  # --- 国内直连（需要 geosite.dat / country.mmdb，见 README）---
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT
+
+  # --- 其余全部走代理 ---
+  - MATCH,🐟漏网之鱼
