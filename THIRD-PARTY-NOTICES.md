@@ -50,6 +50,18 @@ MIT 许可允许再分发，要求保留版权与许可声明。
 
 ---
 
+## 5. Zashboard（仅在发行包中内置）
+
+- 用途：完整版控制面板前端（`web/dist`）
+- 版本：v3.30.0
+- 许可：**MIT License**
+- 来源：https://github.com/Zephyruso/zashboard
+
+本项目的源码仓库**不包含**它的构建产物；只有发行包（Releases 里的 zip）内置了前端文件。
+如果目录下没有 `web/dist`，`web_server.py` 会自动回退到内置的 `lite` 极简页。
+
+---
+
 ## 关于 MIT 与 GPL 并存
 
 本项目自身的代码是 MIT。上表中的 GPL-3.0 组件（规则数据）与 GPLv2 源码组件（Wintun）属于
