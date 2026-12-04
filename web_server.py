@@ -22,8 +22,10 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "lite")
-PORT = 8090
+# 前端择优：有 web/dist（zashboard 等完整面板）就用它，否则回退到内置的 lite 极简页
+_WEBDIST = os.path.join(HERE, "web", "dist")
+ROOT = _WEBDIST if os.path.isdir(_WEBDIST) else os.path.join(HERE, "lite")
+PORT = 8080
 API = "http://127.0.0.1:9090"
 TASK = "MihomoTun"
 
