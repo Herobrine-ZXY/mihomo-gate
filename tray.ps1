@@ -7,7 +7,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 $Root  = $PSScriptRoot
-$Panel = 'http://127.0.0.1:8080/'
+$Panel = 'http://127.0.0.1:8081/'
 $Api   = 'http://127.0.0.1:9090'
 $Task  = 'MihomoTun'
 $UiTsk = 'MihomoUI'
