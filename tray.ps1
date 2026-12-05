@@ -1,4 +1,4 @@
-﻿# ============================================================
+# ============================================================
 #  mihomo-gate 托盘控制台
 #  依赖 Windows 自带的 .NET WinForms，不需要安装任何东西
 #  路径全部相对脚本自身，整个目录可随意搬动
@@ -90,11 +90,19 @@ $ni.ContextMenuStrip = $menu
 
 $menu.add_Opening({
     Start-Panel
-    if (Test-Core) {
+    $coreOk = Test-Core
+    $tunOk  = [bool](Get-NetAdapter -Name 'Mihomo' -ErrorAction SilentlyContinue)
+    if ($coreOk -and $tunOk) {
         $miState.Text = '状态：运行中 · ' + (Get-Now)
         $miStart.Enabled = $false
         $miStop.Enabled = $true
         $ni.Text = 'mihomo-gate（运行中）'
+    } elseif ($coreOk -and -not $tunOk) {
+        # 内核在跑但 TUN 没建起来：端口通、代理其实没生效，必须修
+        $miState.Text = '⚠ 内核在跑，但 TUN 未建立 —— 点「启动内核」修复'
+        $miStart.Enabled = $true
+        $miStop.Enabled = $true
+        $ni.Text = 'mihomo-gate（⚠ TUN 未建立）'
     } else {
         $miState.Text = '状态：已停止'
         $miStart.Enabled = $true
@@ -109,8 +117,12 @@ $menu.add_Opening({
 $miOpen.add_Click({ Start-Panel; Start-Process $Panel })
 
 $miStart.add_Click({
+    # 内核可能还活着但 TUN 没建成，直接 /run 不会有任何效果，先彻底结束
+    schtasks /end /tn $Task | Out-Null
+    taskkill /F /IM mihomo.exe | Out-Null
+    Start-Sleep -Seconds 2
     schtasks /run /tn $Task | Out-Null
-    Log '手动启动内核'
+    Log '手动启动内核（先结束旧进程）'
 })
 
 $miStop.add_Click({
