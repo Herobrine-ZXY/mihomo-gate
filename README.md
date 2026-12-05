@@ -44,7 +44,8 @@ mihomo-gate/
 ├── config.yaml            # 你的配置（git 忽略）
 ├── web_server.py          # 本地面板后端（Python 标准库）
 ├── tray.ps1               # 托盘程序（PowerShell + WinForms）
-├── run_tun.cmd            # 内核启动脚本
+├── run_tun.cmd            # 内核启动入口（薄壳，转调 ps1）
+├── run_tun.ps1            # 等网络就绪 → 启动 → 校验 TUN → 守护重试
 ├── boot.vbs               # 开机静默启动托盘
 ├── open.vbs               # 静默打开面板
 ├── dashboard.bat          # 起服务 + 开浏览器
@@ -154,6 +155,25 @@ Watt Toolkit（Steam++）之类会把 `github.com` 等域名劫持到 `127.0.0.1
 `cmd.exe` 按系统 ANSI 代码页解析批处理文件。脚本存成 UTF-8 又含中文路径时会静默失败（退出码 0、无任何日志）。
 
 **解法**：本项目所有脚本都用相对路径（`%~dp0` / `$PSScriptRoot`），不含中文路径。自己改的时候注意这一点。
+
+### 8. 开机触发时网络还没连上（最隐蔽的一个）
+
+开机触发的计划任务**不等网络**。Wi-Fi 还没关联上时启动内核，会这样：
+
+```
+[TUN] default interface lost by monitor
+Start TUN listening error: configure tun interface: set ipv4 address: Element not found.
+```
+
+可怕的地方在于**它不报错、也不退出**：进程活着、7890 和 9090 都在监听，看起来一切正常，但 TUN 根本没建起来，**所有流量都在直连**。测一下才发现 `api.anthropic.com` 返回的是 403 而不是 401。
+
+**解法**：`run_tun.ps1` 在做三件事——
+
+1. 先用 `Get-NetRoute 0.0.0.0/0` 轮询等默认路由出现（最多 180 秒）
+2. 启动后 18 秒检查 `Mihomo` 网卡，没建成 → 杀掉重试（最多 3 次）
+3. 建成后进入守护循环，每 30 秒检查，TUN 中途消失立刻重启
+
+托盘也不再用"接口能通"当健康标准，而是**同时检查 TUN 网卡**，缺失时明确显示 `⚠ 内核在跑，但 TUN 未建立`。
 
 ## 面板接口
 
