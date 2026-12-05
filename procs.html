@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>进程分流 · mihomo-gate</title>
+<style>
+  :root{--bg:#14181f;--card:#1c2029;--line:#2f3542;--text:#e6e9ef;--sub:#8a94a6;
+        --ok:#22a06b;--warn:#c9a227;--err:#c9463d;--accent:#3f6fd8}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);
+       font:14px/1.55 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;
+       display:flex;justify-content:center;padding:26px 16px 40px}
+  .wrap{width:100%;max-width:900px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;
+         margin-bottom:6px;flex-wrap:wrap}
+  h1{font-size:19px;margin:0;font-weight:600;letter-spacing:.4px}
+  .sub{font-size:12.5px;color:var(--sub)}
+  .bar{display:flex;gap:10px;align-items:center;margin:16px 0 10px;flex-wrap:wrap}
+  .in{flex:1;min-width:180px;padding:9px 12px;background:var(--card);color:var(--text);
+      border:1px solid var(--line);border-radius:9px;font:13.5px inherit;outline:none}
+  .in:focus{border-color:var(--accent)}
+  .btn{padding:9px 16px;background:var(--card);color:var(--text);border:1px solid var(--line);
+       border-radius:9px;font:13.5px inherit;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  .pw{padding:9px 18px;border-radius:9px;background:#7b8794;color:#fff;cursor:pointer;
+      font-weight:600;font-size:13.5px;letter-spacing:.4px;white-space:nowrap;
+      user-select:none;-webkit-user-select:none}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:760px){.cols{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        display:flex;flex-direction:column;min-height:260px;max-height:62vh;overflow:hidden}
+  .card h2{font-size:12.5px;font-weight:600;color:var(--sub);margin:0;padding:12px 16px;
+           border-bottom:1px solid var(--line);letter-spacing:.3px}
+  .card h2 b{color:var(--text)}
+  .list{overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px}
+  .it{display:flex;align-items:center;gap:10px;padding:8px 11px;background:#232936;
+      border:1px solid var(--line);border-radius:9px;font-size:13px}
+  .it span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .it.on{background:#1b3327;border-color:#2c5c42}
+  .act{flex:0 0 auto;padding:4px 12px;border-radius:7px;border:1px solid #3a4152;
+       background:#2a3140;color:#aab3c2;font:12.5px inherit;cursor:pointer}
+  .act:hover{background:#37415a;color:#fff}
+  .act.add{background:#22513a;border-color:#2f6b4c;color:#7fe0a8}
+  .act.del{background:#4a2329;border-color:#6b2f38;color:#f08a94}
+  .empty{color:#6b7484;font-size:12.5px;padding:14px 4px;text-align:center}
+  .foot{margin-top:14px;font-size:12.5px;color:var(--sub);min-height:20px}
+  .foot.ok{color:#7fe0a8}.foot.err{color:#f08a94}
+  .back{font-size:12.5px;color:var(--accent);text-decoration:none}
+  .back:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>进程分流</h1>
+      <div class="sub">选中的进程 <b>全部流量</b>走代理，其余不受影响</div>
+    </div>
+    <a class="back" href="/">← 返回面板</a>
+  </header>
+
+  <div class="bar">
+    <div class="pw" id="pw" role="button">…</div>
+    <input class="in" id="kw" placeholder="搜索运行中的进程…">
+    <button class="btn" id="reload">刷新</button>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>已加入（走代理） · <b id="cnt">0</b> 个</h2>
+      <div class="list" id="sel"></div>
+    </div>
+    <div class="card">
+      <h2>运行中的进程 · <b id="rcnt">0</b> 个</h2>
+      <div class="list" id="run"></div>
+    </div>
+  </div>
+
+  <div class="foot" id="msg"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var data = { selected: [], running: [], group: '' };
+  var busy = false;
+
+  function msg(t, cls) {
+    var m = $('msg');
+    m.textContent = t || '';
+    m.className = 'foot' + (cls ? ' ' + cls : '');
+  }
+
+  function row(name, selected) {
+    var d = document.createElement('div');
+    d.className = 'it' + (selected ? ' on' : '');
+    var s = document.createElement('span');
+    s.textContent = name;
+    d.appendChild(s);
+    var b = document.createElement('button');
+    b.className = 'act ' + (selected ? 'del' : 'add');
+    b.textContent = selected ? '移出' : '加入';
+    b.onclick = function () { act(selected ? 'remove' : 'add', name); };
+    d.appendChild(b);
+    return d;
+  }
+
+  function render() {
+    $('cnt').textContent = data.selected.length;
+    var selBox = $('sel');
+    selBox.innerHTML = '';
+    if (!data.selected.length) {
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = '还没有加入任何进程';
+      selBox.appendChild(e);
+    } else {
+      data.selected.forEach(function (n) { selBox.appendChild(row(n, true)); });
+    }
+
+    var kw = ($('kw').value || '').trim().toLowerCase();
+    var has = {};
+    data.selected.forEach(function (n) { has[n.toLowerCase()] = 1; });
+    var items = data.running.filter(function (n) {
+      return !has[n.toLowerCase()] && (!kw || n.toLowerCase().indexOf(kw) >= 0);
+    });
+    $('rcnt').textContent = items.length;
+
+    var runBox = $('run');
+    runBox.innerHTML = '';
+    if (!items.length) {
+      var e2 = document.createElement('div');
+      e2.className = 'empty';
+      e2.textContent = kw ? '没有匹配的进程' : '没有可添加的进程';
+      runBox.appendChild(e2);
+    } else {
+      items.forEach(function (n) { runBox.appendChild(row(n, false)); });
+    }
+  }
+
+  function load(silent) {
+    if (!silent) msg('读取中…');
+    return fetch('/api/procs', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        data.selected = d.selected || [];
+        data.running = d.running || [];
+        data.group = d.group || '';
+        render();
+        if (!silent) msg('改动会写进 config.yaml 并热重载内核，切换瞬间已有连接会断开');
+      })
+      .catch(function (e) { msg('读取失败：' + e.message, 'err'); });
+  }
+
+  function act(kind, name) {
+    if (busy) return;
+    busy = true;
+    msg('正在应用…');
+    fetch('/api/procs/' + kind + '?name=' + encodeURIComponent(name), { method: 'POST', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        busy = false;
+        if (!d.ok) { msg('失败：' + (d.err || '未知错误'), 'err'); return; }
+        data.selected = d.selected || [];
+        render();
+        load(true);
+        msg((kind === 'add' ? '已加入 ' : '已移出 ') + name +
+            (d.reloaded ? '（内核已重载）' : '（内核重载失败，可能未生效）'),
+            d.reloaded ? 'ok' : 'err');
+      })
+      .catch(function (e) { busy = false; msg('失败：' + e.message, 'err'); });
+  }
+
+  $('kw').addEventListener('input', render);
+  $('reload').addEventListener('click', function () { load(); });
+  load();
+
+  // ---- 代理启停 ----
+  var running = null, busy2 = false;
+
+  function paintPow() {
+    var pw = $('pw');
+    if (busy2) { pw.textContent = '处理中…'; pw.style.background = '#7b8794'; return; }
+    if (running === true) { pw.textContent = '⏸ 暂停代理'; pw.style.background = '#c9463d'; }
+    else if (running === false) { pw.textContent = '▶ 启动代理'; pw.style.background = '#22a06b'; }
+    else { pw.textContent = '服务未响应'; pw.style.background = '#7b8794'; }
+  }
+
+  function refreshPow() {
+    fetch('/api/groups', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { running = !!d.running; })
+      .catch(function () { running = null; })
+      .then(paintPow);
+  }
+
+  $('pw').addEventListener('click', function () {
+    if (busy2) return;
+    busy2 = true;
+    paintPow();
+    fetch('/api/toggle', { method: 'POST', cache: 'no-store' })
+      .catch(function () {})
+      .then(function () { return new Promise(function (r) { setTimeout(r, 3500); }); })
+      .then(function () { busy2 = false; refreshPow(); });
+  });
+
+  paintPow();
+  refreshPow();
+  setInterval(refreshPow, 4000);
+})();
+</script>
+</body>
+</html>

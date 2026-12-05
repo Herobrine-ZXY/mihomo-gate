@@ -64,6 +64,7 @@ $ni.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 
 $miOpen  = New-Object System.Windows.Forms.ToolStripMenuItem -ArgumentList '打开面板'
+$miProcs = New-Object System.Windows.Forms.ToolStripMenuItem -ArgumentList '进程分流 / 启停'
 $miSep1  = New-Object System.Windows.Forms.ToolStripSeparator
 $miState = New-Object System.Windows.Forms.ToolStripMenuItem -ArgumentList '状态：-'
 $miStart = New-Object System.Windows.Forms.ToolStripMenuItem -ArgumentList '启动内核'
@@ -77,6 +78,7 @@ $miState.Enabled = $false
 $miAuto.CheckOnClick = $false
 
 [void]$menu.Items.Add($miOpen)
+[void]$menu.Items.Add($miProcs)
 [void]$menu.Items.Add($miSep1)
 [void]$menu.Items.Add($miState)
 [void]$menu.Items.Add($miStart)
@@ -115,6 +117,7 @@ $menu.add_Opening({
 
 # ---------- 动作 ----------
 $miOpen.add_Click({ Start-Panel; Start-Process $Panel })
+$miProcs.add_Click({ Start-Panel; Start-Process ($Panel + 'procs') })
 
 $miStart.add_Click({
     # 内核可能还活着但 TUN 没建成，直接 /run 不会有任何效果，先彻底结束

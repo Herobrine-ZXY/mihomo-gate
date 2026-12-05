@@ -181,13 +181,46 @@ Start TUN listening error: configure tun interface: set ipv4 address: Element no
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
-| GET | `/` | 控制面板 |
+| GET | `/` | 控制面板（Zashboard） |
+| GET | `/procs` | 进程分流 + 启停控制页 |
 | GET | `/api/groups` | 精简后的节点与延迟 |
+| GET | `/api/procs` | 进程白名单 + 运行中的进程 |
 | POST | `/api/select?group=&name=` | 切换节点 |
 | POST | `/api/start` | 启动内核 |
 | POST | `/api/stop` | 停止内核 |
+| POST | `/api/toggle` | 一键切换（在跑就停，停着就起） |
+| POST | `/api/procs/add?name=` | 加入进程白名单 |
+| POST | `/api/procs/remove?name=` | 移出进程白名单 |
 
 设计上把 mihomo 约 500 KB 的 `/proxies` 响应裁到几 KB，浏览器每 3 秒拉一次也不心疼。
+
+## 进程分流（只让指定程序走代理）
+
+打开 <http://127.0.0.1:8081/procs>，或托盘菜单 →「进程分流 / 启停」。
+
+左边是已加入的进程，右边是当前运行中的进程，点「加入 / 移出」即时生效。
+
+它做的事：
+
+1. 把选中的进程写进 `config.yaml` 里这段标记区块：
+
+   ```yaml
+   # ==== PROCESS-WHITELIST:BEGIN ====
+     - PROCESS-NAME,chrome.exe,🚀节点选择
+   # ==== PROCESS-WHITELIST:END ====
+   ```
+
+2. 调 `PUT /configs` 让内核热重载（**必须用绝对路径**，相对路径会返回 `Body invalid`）
+
+前提是 `find-process-mode` 不能是 `off`，否则 `PROCESS-NAME` 规则根本不匹配——本项目用 `strict`，只在有进程规则时才查找进程，不拖性能。
+
+验证规则是否真的命中，看内核日志：
+
+```
+[TCP] 198.18.0.1:7316(curl.exe) --> www.gstatic.com:443 match ProcessName(curl.exe) using 🚀节点选择[...]
+```
+
+> ⚠️ 每次改动都会重载配置，**已有连接会断开**——别在下载大文件或开会时改。
 
 ## 卸载
 

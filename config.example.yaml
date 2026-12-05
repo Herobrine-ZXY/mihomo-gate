@@ -15,7 +15,7 @@ external-controller: 127.0.0.1:9090
 external-controller-cors:
   allow-origins: ['*']
   allow-private-network: true
-find-process-mode: 'off'
+find-process-mode: 'strict'
 
 profile:
   store-selected: true
@@ -119,6 +119,12 @@ rules:
   - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
   - IP-CIDR,198.18.0.0/16,DIRECT,no-resolve
   - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
+
+  # ==== PROCESS-WHITELIST:BEGIN ====
+  # 由面板（http://127.0.0.1:8081 → 左下角「进程分流」）管理
+  # 面板会把选中的进程写成 PROCESS-NAME 规则放在这里，并热重载内核
+  # 手动改这段会被面板覆盖
+  # ==== PROCESS-WHITELIST:END ====
 
   # --- 按需改成你自己的白名单 ---
   # 这种写法只把指定域名送进隧道，其余照规则走
