@@ -63,6 +63,13 @@ proxy-groups:
     use: [sub]
     proxies: [🚀节点选择, DIRECT]
 
+  # Steam 单独一组：登录/商店必须走代理（国内直连会被卡），
+  # 但机房 IP 容易被 Steam 判异地、反复弹 CAPTCHA —— 出问题在这里换节点
+  - name: 🎮Steam
+    type: select
+    use: [sub]
+    proxies: [♻️自动选择, 🚀节点选择]
+
 # ---------------- TUN ----------------
 # 关键：只有 TUN 能覆盖「不读系统代理」的程序（Python / Node / 各类 CLI）
 tun:
@@ -129,6 +136,18 @@ rules:
   # --- 按需改成你自己的白名单 ---
   # 这种写法只把指定域名送进隧道，其余照规则走
   # - DOMAIN-SUFFIX,example.com,🚀节点选择
+
+  # --- Steam ---
+  # 游戏下载 CDN 直连（国内有节点，直连比走代理快得多）
+  - DOMAIN-SUFFIX,steamcontent.com,DIRECT
+  - DOMAIN-SUFFIX,steamserver.net,DIRECT
+  - DOMAIN-SUFFIX,steamcdn-a.akamaihd.net,DIRECT
+  - DOMAIN-SUFFIX,steamstatic.com,DIRECT
+  # 登录 / 商店 / 社区必须走代理：直连会被卡住（实测 20 秒超时）
+  - DOMAIN-SUFFIX,steampowered.com,🎮Steam
+  - DOMAIN-SUFFIX,steamcommunity.com,🎮Steam
+  - DOMAIN-SUFFIX,steamusercontent.com,🎮Steam
+  - DOMAIN-SUFFIX,steam-chat.com,🎮Steam
 
   # --- 国内直连（需要 geosite.dat / country.mmdb，见 README）---
   - GEOSITE,cn,DIRECT
